@@ -1,0 +1,97 @@
+name: Publish catalog
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-phi-data
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validate.yml
+
+  current:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reject stale releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
+
+  sync:
+    needs: current
+    runs-on: ubuntu-latest
+    environment: catalog-sync
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [phi-plugin, phi-plugin-api]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.28.5
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ secrets.PHI_SYNC_APP_ID }}
+          private-key: ${{ secrets.PHI_SYNC_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ matrix.target }}
+          permission-contents: write
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/${{ matrix.target }}
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+          path: destination
+          sparse-checkout: /resources/info/
+          sparse-checkout-cone-mode: false
+      - run: pnpm sync --only ${{ matrix.target }} --target-dir destination
+      - run: pnpm sync --only ${{ matrix.target }} --target-dir destination --check
+      - name: Commit managed changes
+        working-directory: destination
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- resources/info
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "chore(data): 同步曲库至 ${GITHUB_SHA:0:12}"
+          git push origin HEAD:main
+
+  pages:
+    needs: current
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.28.5
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/site
+      - uses: actions/deploy-pages@v4
+        id: deploy
