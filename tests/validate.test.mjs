@@ -33,5 +33,11 @@ test("拒绝损坏的分发数据", async t => {
         Object.values(Object.values(notes)[0])[0].t[0] = -1
         return JSON.stringify(notes)
     }, /物量无效/)
+    await reject("avatar.txt", () => "A\r\n\r\nB", /头像名称为空/)
+    await reject("taptap-updates.json", text => {
+        const records = JSON.parse(text)
+        return JSON.stringify([...records, records[0]])
+    }, /版本号重复/)
+    await reject("songVersion.csv", text => text.replace(/,\d+/, ",999999999"), /引用未知版本/)
     await reject("chapters.json", () => "[", /chapters[.]json/)
 })

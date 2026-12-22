@@ -17,7 +17,7 @@ pnpm sync
 
 `--check` 只读，有差异返回 1，首次缺少清单也算差异。单独同步：`pnpm sync --only phi-plugin` 或 `pnpm sync --only phi-plugin-api`，可加 `--target-dir <目标仓库根目录>`。执行前确认目标工作区无未保存的曲库修改；同步会覆盖对应副本，不会提交。
 
-- 插件：同步公共文件到 `resources/info/`。帮助、公告、图片和配置不参与。原 `#phi更新` 拉取插件提交，纯曲库改动走串行重载。
+- 插件：同步公共文件（含头像名称列表 `avatar.txt` 和 TapTap 版本索引 `taptap-updates.json`）到 `resources/info/`。帮助、公告、图片和配置不参与。原 `#phi更新` 拉取插件提交，纯曲库改动走串行重载。
 - API：仅分发 `resources/info/info.csv`。编号、标签和版本仍由 API 维护，新曲编号需另外核对。推送到 GitHub 不等于部署或重启 API。
 - 网页：构建到 `dist/site/`，按网站的无表头制表符格式生成 `info.tsv`、`difficulty.tsv`，并复制 `infolist.json`。头像、提示和曲绘沿用旧资源地址。
 

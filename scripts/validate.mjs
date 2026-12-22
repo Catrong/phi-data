@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml"
 
 const levels = ["EZ", "HD", "IN", "AT"]
 const fullHeader = ["id", "song", "composer", "illustrator", "EZC", "HDC", "INC", "ATC", ...levels]
-const required = ["info.csv", "songVersion.csv", "infolist.json", "notesInfo.json", "oldNotesInfo.json",
+const required = ["info.csv", "songVersion.csv", "avatar.txt", "taptap-updates.json", "infolist.json", "notesInfo.json", "oldNotesInfo.json",
     "chapters.json", "chaplist.yaml", "nicklist.yaml", "spinfo.json", "charters.json"]
 
 export function isCatalogFile(file) {
@@ -42,7 +42,25 @@ function table(file, text) {
 
 function parseFile(file, text) {
     if (file.endsWith(".csv")) return table(file, text)
+    if (file === "avatar.txt") {
+        const avatars = text.replace(/\r?\n$/, "").split(/\r?\n/)
+        check(avatars.every(name => name.trim() && !/[\0\r]/.test(name)), "头像名称为空或含非法字符")
+        return avatars
+    }
     const value = file.endsWith(".yaml") ? parseYaml(text, { maxAliasCount: 0 }) : JSON.parse(text)
+    if (file === "taptap-updates.json") {
+        check(Array.isArray(value) && value.length, "需要非空版本列表")
+        const codes = new Set()
+        for (const item of value) {
+            const code = item?.version_code
+            check(Number.isSafeInteger(code) && code > 0 && item.version === String(code), "版本号无效")
+            check(!codes.has(item.version), `版本号重复: ${code}`)
+            check(typeof item.version_label === "string" && item.version_label.trim(), "缺少版本名")
+            check(Number.isSafeInteger(item.update_date) && item.update_date > 0, "更新日期无效")
+            codes.add(item.version)
+        }
+        return codes
+    }
     if (file === "chapters.json" || file.startsWith("DLC/")) {
         check(Array.isArray(value) && value.length, "需要非空列表")
         if (file.startsWith("DLC/")) {
@@ -75,6 +93,9 @@ function checkLinks(data) {
     const songs = data["info.csv"]
     const notes = data["notesInfo.json"]
     const versions = data["songVersion.csv"]
+    for (const [id, [code]] of versions) {
+        check(data["taptap-updates.json"].has(code), `songVersion.csv ${id} 引用未知版本 ${code}`)
+    }
     const inChapter = new Set()
     for (const { code, songs: list } of data["chapters.json"]) {
         check(Object.hasOwn(data["chaplist.yaml"], code) && Array.isArray(list), `chapters.json 章节无效: ${code}`)
